@@ -86,8 +86,26 @@ Publishing runs automatically after training when `PUSH_TO_HUB = True`. The push
    checkpoint directory,
 4. creates the repository if needed and uploads everything in a single commit.
 
-Authentication uses the first token found in `HF_WRITE_TOKEN`, `HUGGING_FACE_HUB_TOKEN` or
-`HF_TOKEN`. On Modal the token is supplied by the `ssflow` secret.
+Authentication uses the first token found in:
+
+1. an explicit `token=` argument,
+2. the environment (`HF_TOKEN`, then `HF_WRITE_TOKEN`, then `HUGGING_FACE_HUB_TOKEN`),
+3. a **Google Colab notebook secret named `HF_TOKEN`** (or `HF_WRITE_TOKEN`).
+
+Colab secrets are not environment variables, so they are read through
+`google.colab.userdata`; the secret must be enabled for the notebook in the secrets panel.
+On Modal the token is supplied by the `ssflow` secret. In a Colab notebook, run the
+pipeline as usual — no manual login step is needed:
+
+```python
+import os
+from src.push_to_hub import resolve_hf_token
+
+# Publishes the Colab secret to the environment so huggingface_hub calls authenticate too.
+token = resolve_hf_token()
+if token:
+    os.environ["HF_TOKEN"] = token
+```
 
 Push an existing checkpoint without retraining:
 

@@ -25,10 +25,18 @@ from src.model_card import (
 )
 
 #: Environment variables searched, in order, for a write-scoped Hugging Face token.
+#: ``HF_TOKEN`` comes first so a notebook secret exported by Colab wins over a stale shell value.
 TOKEN_ENV_VARS: tuple[str, ...] = (
+    "HF_TOKEN",
     "HF_WRITE_TOKEN",
     "HUGGING_FACE_HUB_TOKEN",
+)
+
+#: Google Colab secret names searched, in order, when no token is in the environment.
+#: Colab secrets are not environment variables, so they must be read through userdata.
+COLAB_SECRET_KEYS: tuple[str, ...] = (
     "HF_TOKEN",
+    "HF_WRITE_TOKEN",
 )
 
 #: Patterns that must never be uploaded: local Trainer bookkeeping and stray caches.
@@ -91,15 +99,45 @@ class HubPushResult:
     dry_run: bool = False
 
 
+def read_colab_secret(keys: Iterable[str] = COLAB_SECRET_KEYS) -> Optional[str]:
+    """Return the first Colab notebook secret matching ``keys``, or ``None`` elsewhere.
+
+    Google Colab stores notebook secrets in the ``google.colab.userdata`` helper rather
+    than in the environment, so an ``HF_TOKEN`` added in the Colab secrets panel is only
+    visible through this call (the secret must also be enabled for the notebook).
+    """
+    try:
+        from google.colab import userdata  # type: ignore[import-not-found]
+    except Exception:
+        return None
+
+    for key in keys:
+        try:
+            value = userdata.get(key)
+        except Exception:
+            # Colab raises when a secret is absent, revoked, or not enabled for the notebook.
+            continue
+        if value:
+            return str(value).strip()
+    return None
+
+
 def resolve_hf_token(config: Optional[HubPushConfig] = None) -> Optional[str]:
-    """Return an explicit token from ``config`` or the first token found in the environment."""
+    """Return a Hugging Face write token from the config, the environment, or Colab secrets.
+
+    Resolution order:
+
+    1. ``config.token`` (explicit argument)
+    2. ``HF_TOKEN``, ``HF_WRITE_TOKEN``, ``HUGGING_FACE_HUB_TOKEN`` from the environment
+    3. the ``HF_TOKEN`` / ``HF_WRITE_TOKEN`` secret of a Google Colab notebook
+    """
     if config is not None and config.token:
-        return config.token
+        return config.token.strip()
     for env_var in TOKEN_ENV_VARS:
         token = os.getenv(env_var)
         if token:
-            return token
-    return None
+            return token.strip()
+    return read_colab_secret()
 
 
 def _relative_files(model_dir: Path, ignore_patterns: Iterable[str]) -> tuple[str, ...]:
@@ -138,7 +176,8 @@ def push_model_to_hub(
         model_dir: Local checkpoint directory produced by the training run.
         config: Push configuration. When omitted one is built from ``repo_id``.
         repo_id: Convenience override for ``config.repo_id``.
-        token: Convenience override for ``config.token``; falls back to the environment.
+        token: Convenience override for ``config.token``; falls back to the environment
+            and then to a Google Colab notebook secret named ``HF_TOKEN``.
         private: Convenience override for ``config.private``.
         metrics: Optional evaluation metrics folded into the generated model card.
 
@@ -190,7 +229,8 @@ def push_model_to_hub(
     resolved_token = resolve_hf_token(config)
     if resolved_token is None and not config.dry_run:
         message = (
-            "No Hugging Face token found. Set one of "
+            "No Hugging Face token found. In Colab add an 'HF_TOKEN' secret in the secrets "
+            "panel and enable it for the notebook; elsewhere set one of "
             f"{', '.join(TOKEN_ENV_VARS)} or pass token=... to push_model_to_hub()."
         )
         if config.fail_on_missing_token:
