@@ -39,6 +39,9 @@ COLAB_SECRET_KEYS: tuple[str, ...] = (
     "HF_WRITE_TOKEN",
 )
 
+#: Set this to read a Colab secret with a different name, e.g. ``COLAB_SECRET_NAME=my_token``.
+COLAB_SECRET_NAME_ENV_VAR = "COLAB_SECRET_NAME"
+
 #: Patterns that must never be uploaded: local Trainer bookkeeping and stray caches.
 IGNORE_PATTERNS: tuple[str, ...] = (
     "checkpoint-*",
@@ -99,19 +102,32 @@ class HubPushResult:
     dry_run: bool = False
 
 
-def read_colab_secret(keys: Iterable[str] = COLAB_SECRET_KEYS) -> Optional[str]:
-    """Return the first Colab notebook secret matching ``keys``, or ``None`` elsewhere.
+def read_colab_secret(keys: Optional[Iterable[str]] = None) -> Optional[str]:
+    """Return a Colab notebook secret, or ``None`` when not running in Colab.
 
-    Google Colab stores notebook secrets in the ``google.colab.userdata`` helper rather
-    than in the environment, so an ``HF_TOKEN`` added in the Colab secrets panel is only
-    visible through this call (the secret must also be enabled for the notebook).
+    Colab keeps notebook secrets outside the environment, so they are only visible through
+    the userdata helper::
+
+        from google.colab import userdata
+        userdata.get('HF_TOKEN')
+
+    The secret must be added in the notebook's secrets panel *and* enabled for the
+    notebook. Searched names, in order: ``$COLAB_SECRET_NAME`` when set, then ``HF_TOKEN``
+    and ``HF_WRITE_TOKEN``.
     """
     try:
         from google.colab import userdata  # type: ignore[import-not-found]
     except Exception:
+        # Not running in Colab (or the runtime has no secrets helper).
         return None
 
-    for key in keys:
+    candidates: list[str] = []
+    override = os.getenv(COLAB_SECRET_NAME_ENV_VAR)
+    if override:
+        candidates.append(override.strip())
+    candidates.extend(keys if keys is not None else COLAB_SECRET_KEYS)
+
+    for key in candidates:
         try:
             value = userdata.get(key)
         except Exception:
@@ -138,6 +154,18 @@ def resolve_hf_token(config: Optional[HubPushConfig] = None) -> Optional[str]:
         if token:
             return token.strip()
     return read_colab_secret()
+
+
+def export_hf_token_to_env() -> Optional[str]:
+    """Mirror the resolved token into ``HF_TOKEN`` so ``huggingface_hub`` calls use it too.
+
+    In Colab the secret is not an environment variable, and Chatterbox loads its base
+    checkpoint with ``os.getenv("HF_TOKEN")``; exporting keeps both paths authenticated.
+    """
+    token = resolve_hf_token()
+    if token:
+        os.environ.setdefault("HF_TOKEN", token)
+    return token
 
 
 def _relative_files(model_dir: Path, ignore_patterns: Iterable[str]) -> tuple[str, ...]:
@@ -227,6 +255,10 @@ def push_model_to_hub(
     commit_message = _default_commit_message(config)
 
     resolved_token = resolve_hf_token(config)
+    if resolved_token is not None:
+        # Colab secrets are not environment variables; make the token available to any
+        # huggingface_hub call made later in this process.
+        os.environ.setdefault("HF_TOKEN", resolved_token)
     if resolved_token is None and not config.dry_run:
         message = (
             "No Hugging Face token found. In Colab add an 'HF_TOKEN' secret in the secrets "

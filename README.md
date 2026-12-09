@@ -105,17 +105,27 @@ Authentication uses the first token found in:
 2. the environment (`HF_TOKEN`, then `HF_WRITE_TOKEN`, then `HUGGING_FACE_HUB_TOKEN`),
 3. a **Google Colab notebook secret named `HF_TOKEN`** (or `HF_WRITE_TOKEN`).
 
-Colab secrets are not environment variables, so they are read through
-`google.colab.userdata`; the secret must be enabled for the notebook in the secrets panel.
-On Modal the token is supplied by the `ssflow` secret. In a Colab notebook, run the
-pipeline as usual — no manual login step is needed:
+Colab secrets are not environment variables, so they are read through the userdata helper —
+the same call you would write in a cell:
+
+```python
+from google.colab import userdata
+userdata.get("HF_TOKEN")
+```
+
+Add `HF_TOKEN` in the notebook's **secrets** panel and enable it for the notebook, then run
+the pipeline — `push_model_to_hub()` picks the token up automatically and also exports it to
+`os.environ["HF_TOKEN"]` so `snapshot_download`/`from_checkpoint` are authenticated too. Use a
+different secret name by setting `COLAB_SECRET_NAME` (e.g. `os.environ["COLAB_SECRET_NAME"] =
+"my_hf_token"`). On Modal the token is supplied by the `ssflow` secret.
+
+To resolve the token yourself:
 
 ```python
 import os
 from src.push_to_hub import resolve_hf_token
 
-# Publishes the Colab secret to the environment so huggingface_hub calls authenticate too.
-token = resolve_hf_token()
+token = resolve_hf_token()   # explicit arg -> env -> Colab secret
 if token:
     os.environ["HF_TOKEN"] = token
 ```
