@@ -146,7 +146,7 @@ def run_training_loop(trainer: Trainer, training_args: CustomTrainingArguments, 
     else:
         print("Skipping training loop.")
 
-def run_eval_loop(trainer: Trainer, training_args: CustomTrainingArguments):
+def run_eval_loop(trainer: Trainer, training_args: CustomTrainingArguments) -> dict:
     print("Running evaluation loop...")
     if training_args.do_eval:
         print("Starting evaluation loop...")
@@ -154,5 +154,6 @@ def run_eval_loop(trainer: Trainer, training_args: CustomTrainingArguments):
         trainer.log_metrics("eval", metrics)
         trainer.save_metrics("eval", metrics)
         print("Evaluation loop completed successfully.")
-    else:
-        print("Skipping evaluation loop.")
+        return metrics
+    print("Skipping evaluation loop.")
+    return {}

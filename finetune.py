@@ -15,9 +15,77 @@ MODEL_NAME: str = "ResembleAI/chatterbox"
 MODEL_OUTPUT_NAME: str = "chatterbox-finetune"
 
 LANGUAGE_CODE: str = "sw"
+LANGUAGE_NAME: str = "Swahili"
 MAX_TEXT_LEN: int = 256
 MAX_SPEECH_LEN: int = 800
 AUDIO_PROMPT_DURATION: float = 5.0
+
+# --------------------------------------------------------------------------- Hub
+# Set PUSH_TO_HUB to False to keep a run entirely local.
+PUSH_TO_HUB: bool = True
+HUB_REPO_ID: str = f"lyle-mlengineer/{MODEL_OUTPUT_NAME}"
+HUB_PRIVATE: bool = False
+HUB_AUTHORS: str = "Lyle ML Engineer"
+HUB_CONTACT: str = "https://huggingface.co/lyle-mlengineer"
+HUB_LICENSE: str = "apache-2.0"
+
+
+def build_push_config(
+    training_arguments,
+    data_arguments,
+) -> "HubPushConfig":
+    """Build the Hub publishing configuration for this fine-tuning run."""
+    from src.push_to_hub import HubPushConfig
+
+    return HubPushConfig(
+        repo_id=HUB_REPO_ID,
+        private=HUB_PRIVATE,
+        base_model=MODEL_NAME,
+        model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
+        languages=(data_arguments.language,),
+        language_name=LANGUAGE_NAME,
+        datasets=(data_arguments.dataset_name,),
+        license=HUB_LICENSE,
+        authors=HUB_AUTHORS,
+        contact=HUB_CONTACT,
+        training_summary={
+            "base_model": MODEL_NAME,
+            "dataset": data_arguments.dataset_name,
+            "language": f"{LANGUAGE_NAME} ({data_arguments.language})",
+            "epochs": training_arguments.num_train_epochs,
+            "train_batch_size": training_arguments.per_device_train_batch_size,
+            "gradient_accumulation_steps": training_arguments.gradient_accumulation_steps,
+            "learning_rate": training_arguments.learning_rate,
+            "warmup_steps": training_arguments.warmup_steps,
+            "max_steps": training_arguments.max_steps,
+            "max_text_len": data_arguments.max_text_len,
+            "max_speech_len": data_arguments.max_speech_len,
+            "audio_prompt_duration": data_arguments.audio_prompt_duration,
+            "precision": "fp16" if training_arguments.fp16 else "fp32",
+            "device": DEVICE,
+        },
+    )
+
+
+def push_finetuned_model(checkpoint_dir: str = f"{OUTPUT_DIR}/{MODEL_DIR}") -> "HubPushResult":
+    """Push an already trained checkpoint to the Hub without re-running training."""
+    from src.push_to_hub import HubPushConfig, push_model_to_hub
+
+    config = HubPushConfig(
+        repo_id=HUB_REPO_ID,
+        private=HUB_PRIVATE,
+        base_model=MODEL_NAME,
+        model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
+        languages=(LANGUAGE_CODE,),
+        language_name=LANGUAGE_NAME,
+        datasets=(DATASET_NAME,),
+        license=HUB_LICENSE,
+        authors=HUB_AUTHORS,
+        contact=HUB_CONTACT,
+    )
+    result = push_model_to_hub(checkpoint_dir, config)
+    print(f"Model published at {result.repo_url}")
+    return result
 
 
 def train():
@@ -34,6 +102,9 @@ def train():
         pre_trained_model_download_dir=f"{OUTPUT_DIR}/{PRE_TRAINED_MODEL_DOWNLOAD_DIR}",
         cache_dir=CACHE_DIR,
         learning_rate=5e-4,
+        # Hub uploads are handled explicitly by src.push_to_hub after training, so the
+        # Trainer-level push stays disabled to avoid a second, uncontrolled upload.
+        push_to_hub=False,
     )
 
     model_arguments = ModelArguments(
@@ -50,7 +121,18 @@ def train():
         audio_prompt_duration=AUDIO_PROMPT_DURATION,
     )
 
-    train_model(training_arguments=training_arguments, model_arguments=model_arguments, data_arguments=data_arguments, device="cpu")
+    push_config = build_push_config(training_arguments, data_arguments) if PUSH_TO_HUB else None
+
+    push_result = train_model(
+        training_arguments=training_arguments,
+        model_arguments=model_arguments,
+        data_arguments=data_arguments,
+        device="cpu",
+        push_config=push_config,
+    )
+    if push_result is not None and not push_result.dry_run:
+        print(f"View the published model card at {push_result.repo_url}")
+
 
 if __name__ == "__main__":
     train()

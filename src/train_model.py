@@ -8,7 +8,9 @@ from src.speech_dataset import create_speech_finetuning_datasets, get_speech_dat
 from src.chatterbox.mtl_tts import ChatterboxMultilingualTTS
 from src.model_wrapper import get_model, T3ForFineTuning
 from src.train_model_helpers import create_callbacks, create_model_trainer, run_training_loop, run_eval_loop
+from src.push_to_hub import HubPushConfig, HubPushResult, push_model_to_hub
 from transformers import Trainer
+from typing import Optional
 
 def freeze_parameters(module: torch.nn.Module):
     for param in module.parameters():
@@ -31,7 +33,45 @@ def prepare_models(chatterbox_model: ChatterboxMultilingualTTS, model_arguments:
     print("T3 model set to trainable.")
     return chatterbox_model, t3_model, chatterbox_t3_config_instance
 
-def train_model(training_arguments: CustomTrainingArguments, model_arguments: ModelArguments, data_arguments: DataArguments, device: str = "cpu"):
+#: Trainer timings that carry no information about model quality.
+_NON_QUALITY_METRICS = frozenset(
+    {"eval_runtime", "eval_samples_per_second", "eval_steps_per_second", "epoch"}
+)
+
+
+def _card_metrics(metrics: Optional[dict]) -> dict:
+    """Keep quality metrics from the evaluation loop and round them for the model card."""
+    if not metrics:
+        return {}
+    selected = {}
+    for key, value in metrics.items():
+        if key in _NON_QUALITY_METRICS:
+            continue
+        selected[key] = round(value, 4) if isinstance(value, float) else value
+    return selected
+
+
+def train_model(
+    training_arguments: CustomTrainingArguments,
+    model_arguments: ModelArguments,
+    data_arguments: DataArguments,
+    device: str = "cpu",
+    push_config: Optional[HubPushConfig] = None,
+) -> Optional[HubPushResult]:
+    """Fine-tune Chatterbox TTS and, when ``push_config`` is set, publish the result to the Hub.
+
+    Args:
+        training_arguments: Trainer arguments (output_dir, batch sizes, learning rate, ...).
+        model_arguments: Which base checkpoint to load and which components to freeze.
+        data_arguments: Language, dataset, and preprocessing limits.
+        device: Torch device string used for the fine-tuning run.
+        push_config: Optional Hub publishing configuration. When provided, the trained
+            checkpoint is uploaded with a generated model card once training and
+            evaluation finish.
+
+    Returns:
+        The :class:`HubPushResult` when a push was requested, otherwise ``None``.
+    """
     print(f"The training arguments are: {training_arguments}")
     print(f"The model arguments are: {model_arguments}")
     print(f"The data arguments are: {data_arguments}")
@@ -56,6 +96,25 @@ def train_model(training_arguments: CustomTrainingArguments, model_arguments: Mo
     
     original_model_dir_for_copy: Path = Path(original_model_dir_for_copy)
     run_training_loop(trainer, training_arguments, original_model_dir_for_copy)
-    run_eval_loop(trainer, training_arguments)
+    eval_metrics = run_eval_loop(trainer, training_arguments)
+
+    push_result: Optional[HubPushResult] = None
+    if push_config is not None:
+        card_metrics = _card_metrics(eval_metrics)
+        if card_metrics:
+            # Keep the reported loss in the model card without overwriting explicit metrics.
+            push_config.metrics = {**card_metrics, **dict(push_config.metrics)}
+        try:
+            push_result = push_model_to_hub(training_arguments.output_dir, push_config)
+            if push_result.dry_run:
+                print(f"Push to the Hub was a dry run; repo would be {push_result.repo_url}")
+            else:
+                print(f"Fine-tuned model published to {push_result.repo_url}")
+        except Exception as error:
+            # A failed upload must not discard a training run that already succeeded.
+            print(f"Pushing the fine-tuned model to the Hub failed: {error}")
+    else:
+        print("Skipping push to the Hugging Face Hub (no push configuration).")
 
     print("Finetuning script finished.")
+    return push_result
