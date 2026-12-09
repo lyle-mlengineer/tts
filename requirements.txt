@@ -1,0 +1,16 @@
+modal
+requests
+librosa
+soundfile
+fastapi[standard]
+pydantic
+uvicorn
+ffmpeg
+accelerate
+torch
+torchcodec
+transformers
+chatterbox-tts
+tensorboard
+datasets[audio]
+torchaudio
