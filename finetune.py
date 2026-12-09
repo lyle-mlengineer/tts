@@ -29,7 +29,8 @@ def train():
         per_device_train_batch_size=1,
         per_device_eval_batch_size=1,
         num_train_epochs=1,
-        resume_from_checkpoint=f"{OUTPUT_DIR}/{MODEL_DIR}",
+        # resume_from_checkpoint=f"{OUTPUT_DIR}/{MODEL_DIR}",
+        resume_from_checkpoint=None,
         pre_trained_model_download_dir=f"{OUTPUT_DIR}/{PRE_TRAINED_MODEL_DOWNLOAD_DIR}",
         cache_dir=CACHE_DIR,
         learning_rate=5e-4,
@@ -50,3 +51,6 @@ def train():
     )
 
     train_model(training_arguments=training_arguments, model_arguments=model_arguments, data_arguments=data_arguments, device="cpu")
+
+if __name__ == "__main__":
+    train()

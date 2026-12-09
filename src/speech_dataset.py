@@ -204,8 +204,8 @@ class SpeechFineTuningDataset(Dataset):
 
         return_dict = {
             "text_tokens": text_tokens.long().to(self.device),
-            "text_token_lens": text_token_len.long().to,
-            "speech_tokens": speech_tokens.long().to,
+            "text_token_lens": text_token_len.long().to(self.device),
+            "speech_tokens": speech_tokens.long().to(self.device),
             "speech_token_lens": speech_token_len.long().to(self.device),
             "t3_cond_speaker_emb": speaker_emb.float().to(self.device),
             "t3_cond_prompt_speech_tokens": cond_prompt_speech_tokens.long().to(
