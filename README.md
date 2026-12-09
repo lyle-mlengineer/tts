@@ -73,6 +73,19 @@ Training writes a flat checkpoint directory:
   conds.pt                    default conditioning tensors
 ```
 
+`save_trained_model()` guarantees that directory is complete: each frozen component is
+copied from the pretrained download when the file name matches, and otherwise rebuilt from
+the loaded model (`ve.state_dict()`, `s3gen.state_dict()`, `tokenizer.tokenizer.save()`,
+`Conditionals.save()`). Torch pickles are never renamed into `.safetensors` files. If a
+checkpoint from an older run only contains the T3 weights, complete it in place without
+retraining:
+
+```python
+from finetune import repair_checkpoint
+
+repair_checkpoint("/output/chatterbox")   # then push_finetuned_model(...)
+```
+
 ## Publishing to the Hugging Face Hub
 
 Publishing runs automatically after training when `PUSH_TO_HUB = True`. The push:

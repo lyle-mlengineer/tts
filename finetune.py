@@ -67,6 +67,48 @@ def build_push_config(
     )
 
 
+def repair_checkpoint(checkpoint_dir: str = f"{OUTPUT_DIR}/{MODEL_DIR}", device: str = DEVICE) -> list[str]:
+    """Add the frozen components missing from an existing checkpoint directory.
+
+    Use this when a run trained before the components were rebuilt from the loaded model,
+    so the checkpoint only contains ``t3_mtl23ls_v2.safetensors``. The base model is loaded
+    once and the missing voice encoder, S3Gen, tokenizer and conditionals are written into
+    ``checkpoint_dir`` without retraining.
+
+    Returns:
+        The component names that could not be produced.
+    """
+    from types import SimpleNamespace
+
+    from src.schemas import ModelArguments
+    from src.train_model_helpers import load_model, materialize_frozen_components
+
+    output_dir = Path(checkpoint_dir)
+    if not (output_dir / "t3_mtl23ls_v2.safetensors").exists():
+        raise FileNotFoundError(f"No fine-tuned T3 weights in {output_dir}; train the model first.")
+
+    download_args = SimpleNamespace(
+        output_dir=str(output_dir),
+        pre_trained_model_download_dir=PRE_TRAINED_MODEL_DOWNLOAD_DIR,
+        cache_dir=CACHE_DIR,
+    )
+    model_arguments = ModelArguments(
+        model_name_or_path=MODEL_NAME,
+        local_model_dir=None,
+        cache_dir=Path(CACHE_DIR),
+    )
+
+    chatterbox_model, original_model_dir_for_copy = load_model(model_arguments, download_args, device)
+    missing = materialize_frozen_components(
+        chatterbox_model, output_dir, original_model_dir_for_copy
+    )
+    if missing:
+        print(f"Warning: still missing frozen components {missing}.")
+    else:
+        print(f"Checkpoint {output_dir} is complete.")
+    return missing
+
+
 def push_finetuned_model(checkpoint_dir: str = f"{OUTPUT_DIR}/{MODEL_DIR}") -> "HubPushResult":
     """Push an already trained checkpoint to the Hub without re-running training."""
     from src.push_to_hub import HubPushConfig, push_model_to_hub

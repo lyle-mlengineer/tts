@@ -95,7 +95,7 @@ def train_model(
     trainer: Trainer = create_model_trainer(model, train_hf_dataset, eval_hf_dataset, training_arguments, collator, callbacks)
     
     original_model_dir_for_copy: Path = Path(original_model_dir_for_copy)
-    run_training_loop(trainer, training_arguments, original_model_dir_for_copy)
+    run_training_loop(trainer, training_arguments, original_model_dir_for_copy, chatterbox_model)
     eval_metrics = run_eval_loop(trainer, training_arguments)
 
     push_result: Optional[HubPushResult] = None
