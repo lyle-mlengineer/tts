@@ -72,7 +72,31 @@ def inference_t3_modal():
     model = ChatterboxMultilingualTTS.from_local(str(FINETUNED_MODEL_DIR), device="cpu")
     print("Model loaded successfully")
 
+    wav = model.generate(
+        text="Habari yako, unakaribia kujifunza lugha ya Kiswahili kwa kutumia Chatterbox!",
+        language_id="sw",
+        audio_prompt_path=None,
+        exaggeration=0.5,
+        cfg_weight=0.5,
+        temperature=0.8,
+        repetition_penalty=1.1,
+        min_p=0.05,
+        top_p=0.95,
+    )
+    print(f"Generated audio: {wav}")
+
+    return wav
+
 @app.local_entrypoint()
 def main():
-    inference_t3_modal.remote()
+    import soundfile as sf
+    from pathlib import Path
+
+    result = inference_t3_modal.remote()
+    print(f"Result: {result}")
+
+    file_path: Path = Path("temp") / "output.wav"
+    sf.write(file_path, result, 24000)
+    print(f"Saved audio to: {file_path}")
+
     

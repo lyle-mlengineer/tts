@@ -169,9 +169,37 @@ class DataArguments:
 @dataclass
 class HubPushConfig:
     """Everything needed to publish one fine-tuned checkpoint."""
-    pass
+
+    repo_id: str
+    token: Optional[str] = None
+    private: bool = False
+    commit_message: Optional[str] = None
+    path_in_repo: str = "."
+    base_model: str = DEFAULT_BASE_MODEL
+    model_name: str = DEFAULT_MODEL_NAME
+    language_name: Optional[str] = None
+    languages: tuple[str, ...] = ("sw",)
+    datasets: tuple[str, ...] = ()
+    license: str = DEFAULT_LICENSE
+    authors: Optional[str] = None
+    contact: Optional[str] = None
+    generation_example: Optional[str] = None
+    training_summary: Mapping[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=dict)
+    benchmark_table: Optional[str] = None
+    extra_sections: Mapping[str, str] = field(default_factory=dict)
+    write_card: bool = True
+    fail_on_missing_token: bool = True
+    dry_run: bool = False
+
 
 @dataclass
 class HubPushResult:
     """Outcome of a push, returned to the caller for logging or further processing."""
-    pass
+
+    repo_id: str
+    repo_url: str
+    uploaded_files: tuple[str, ...]
+    model_card_path: Optional[Path] = None
+    commit_message: str = ""
+    dry_run: bool = False
