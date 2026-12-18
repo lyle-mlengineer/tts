@@ -1,7 +1,10 @@
 from train_model import train_model
 from schema import CustomTrainingArguments, ModelArguments, DataArguments
+import torch
 
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 FINETUNED_MODEL_DIR = "output/chatterbox"
+OUTPUT_DIR = "output/output"
 RESUME_FROM_CHECKPOINT = None
 PRE_TRAINED_MODEL_DOWNLOAD_DIR = "output/pre_trained_model_download"
 CACHE_DIR = "output/cache"
@@ -23,7 +26,8 @@ AUDIO_PROMPT_DURATION: float = 5.0
 
 def train():
     training_arguments = CustomTrainingArguments(
-        output_dir=FINETUNED_MODEL_DIR,
+        output_dir=OUTPUT_DIR,
+        finetuned_model_dir=FINETUNED_MODEL_DIR,
         per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
         per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
         num_train_epochs=NUM_TRAIN_EPOCHS,
@@ -52,7 +56,7 @@ def train():
         training_arguments=training_arguments,
         model_arguments=model_arguments,
         data_arguments=data_arguments,
-        device="cpu",
+        device=DEVICE,
         push_config=None,
     )
 

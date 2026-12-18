@@ -124,20 +124,20 @@ def save_trained_model(
     t3 = model.t3
 
     pre_trained_dir = Path(training_args.pre_trained_model_download_dir)
-    output_dir = Path(training_args.output_dir)
+    finetuned_model_dir = Path(training_args.finetuned_model_dir)
 
-    output_dir.mkdir(parents=True, exist_ok=True)
+    finetuned_model_dir.mkdir(parents=True, exist_ok=True)
 
-    output_t3_safetensor_path = output_dir / "t3_mtl23ls_v2.safetensors"
+    output_t3_safetensor_path = finetuned_model_dir / "t3_mtl23ls_v2.safetensors"
 
     save_file(t3.state_dict(), output_t3_safetensor_path)
-    shutil.copy(pre_trained_dir / "ve.pt", output_dir / "ve.pt")
-    shutil.copy(pre_trained_dir / "s3gen.pt", output_dir / "s3gen.pt")
-    shutil.copy(pre_trained_dir / "conds.pt", output_dir / "conds.pt")
-    shutil.copy(pre_trained_dir / "grapheme_mtl_merged_expanded_v1.json", output_dir / "grapheme_mtl_merged_expanded_v1.json")
-    shutil.copy(pre_trained_dir / "Cangjie5_TC.json", output_dir / "Cangjie5_TC.json")
-    print(f"Model files saved to {output_dir}")
-    print(f"Files in output directory: {os.listdir(str(output_dir))}")
+    shutil.copy(pre_trained_dir / "ve.pt", finetuned_model_dir / "ve.pt")
+    shutil.copy(pre_trained_dir / "s3gen.pt", finetuned_model_dir / "s3gen.pt")
+    shutil.copy(pre_trained_dir / "conds.pt", finetuned_model_dir / "conds.pt")
+    shutil.copy(pre_trained_dir / "grapheme_mtl_merged_expanded_v1.json", finetuned_model_dir / "grapheme_mtl_merged_expanded_v1.json")
+    shutil.copy(pre_trained_dir / "Cangjie5_TC.json", finetuned_model_dir / "Cangjie5_TC.json")
+    print(f"Model files saved to {finetuned_model_dir}")
+    print(f"Files in output directory: {os.listdir(str(finetuned_model_dir))}")
 
 
 def run_training_loop(
