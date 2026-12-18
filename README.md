@@ -103,7 +103,9 @@ Authentication uses the first token found in:
 
 1. an explicit `token=` argument,
 2. the environment (`HF_TOKEN`, then `HF_WRITE_TOKEN`, then `HUGGING_FACE_HUB_TOKEN`),
-3. a **Google Colab notebook secret named `HF_TOKEN`** (or `HF_WRITE_TOKEN`).
+3. a **Google Colab notebook secret named `HF_TOKEN`** (or `HF_WRITE_TOKEN`),
+4. the same names from the **Kaggle** notebook secrets panel,
+5. a token saved by `huggingface-cli login` / `notebook_login()`.
 
 Colab secrets are not environment variables, so they are read through the userdata helper —
 the same call you would write in a cell:
@@ -119,16 +121,28 @@ the pipeline — `push_model_to_hub()` picks the token up automatically and also
 different secret name by setting `COLAB_SECRET_NAME` (e.g. `os.environ["COLAB_SECRET_NAME"] =
 "my_hf_token"`). On Modal the token is supplied by the `ssflow` secret.
 
+To see why a token was or was not found, run:
+
+```python
+from src.push_to_hub import describe_token_sources
+
+describe_token_sources()   # per-source report; also included in the failure message
+```
+
 To resolve the token yourself:
 
 ```python
 import os
 from src.push_to_hub import resolve_hf_token
 
-token = resolve_hf_token()   # explicit arg -> env -> Colab secret
+token = resolve_hf_token()   # explicit arg -> env -> Colab -> Kaggle -> hf login
 if token:
     os.environ["HF_TOKEN"] = token
 ```
+
+Note that a Colab secret only exists inside a Colab **notebook kernel**: code running in a
+separate VM or container (for example a Modal GPU job) sees none of it and needs the
+token passed in explicitly.
 
 Push an existing checkpoint without retraining:
 

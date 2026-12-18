@@ -102,6 +102,39 @@ class HubPushResult:
     dry_run: bool = False
 
 
+def _secret_candidates(keys: Optional[Iterable[str]] = None) -> list[str]:
+    """Secret names to try, with ``$COLAB_SECRET_NAME`` first when it is set."""
+    candidates: list[str] = []
+    override = os.getenv(COLAB_SECRET_NAME_ENV_VAR)
+    if override:
+        candidates.append(override.strip())
+    for key in keys if keys is not None else COLAB_SECRET_KEYS:
+        if key not in candidates:
+            candidates.append(key)
+    return candidates
+
+
+def _probe_colab_secret(keys: Optional[Iterable[str]] = None) -> tuple[Optional[str], str]:
+    """Return ``(token, status)`` for the Colab secrets panel."""
+    try:
+        from google.colab import userdata  # type: ignore[import-not-found]
+    except Exception as error:
+        return None, f"not a Colab notebook ({type(error).__name__})"
+
+    problems: list[str] = []
+    for key in _secret_candidates(keys):
+        try:
+            value = userdata.get(key)
+        except Exception as error:
+            # Colab raises when a secret is absent, revoked, or not enabled for the notebook.
+            problems.append(f"{key}: {error}")
+            continue
+        if value:
+            return str(value).strip(), f"found secret {key}"
+        problems.append(f"{key}: empty")
+    return None, "; ".join(problems) or "no secret names configured"
+
+
 def read_colab_secret(keys: Optional[Iterable[str]] = None) -> Optional[str]:
     """Return a Colab notebook secret, or ``None`` when not running in Colab.
 
@@ -115,37 +148,101 @@ def read_colab_secret(keys: Optional[Iterable[str]] = None) -> Optional[str]:
     notebook. Searched names, in order: ``$COLAB_SECRET_NAME`` when set, then ``HF_TOKEN``
     and ``HF_WRITE_TOKEN``.
     """
+    return _probe_colab_secret(keys)[0]
+
+
+def _probe_kaggle_secret(keys: Optional[Iterable[str]] = None) -> tuple[Optional[str], str]:
+    """Return ``(token, status)`` for the Kaggle notebook secrets panel."""
     try:
-        from google.colab import userdata  # type: ignore[import-not-found]
-    except Exception:
-        # Not running in Colab (or the runtime has no secrets helper).
-        return None
+        from kaggle_secrets import UserSecretsClient  # type: ignore[import-not-found]
+    except Exception as error:
+        return None, f"not a Kaggle notebook ({type(error).__name__})"
 
-    candidates: list[str] = []
-    override = os.getenv(COLAB_SECRET_NAME_ENV_VAR)
-    if override:
-        candidates.append(override.strip())
-    candidates.extend(keys if keys is not None else COLAB_SECRET_KEYS)
-
-    for key in candidates:
+    problems: list[str] = []
+    try:
+        client = UserSecretsClient()
+    except Exception as error:
+        return None, f"secret client unavailable ({error})"
+    for key in _secret_candidates(keys):
         try:
-            value = userdata.get(key)
-        except Exception:
-            # Colab raises when a secret is absent, revoked, or not enabled for the notebook.
+            value = client.get_secret(key)
+        except Exception as error:
+            problems.append(f"{key}: {error}")
             continue
         if value:
-            return str(value).strip()
-    return None
+            return str(value).strip(), f"found secret {key}"
+        problems.append(f"{key}: empty")
+    return None, "; ".join(problems) or "no secret names configured"
+
+
+def _probe_cached_hub_token() -> tuple[Optional[str], str]:
+    """Return ``(token, status)`` for a token stored by ``huggingface-cli login``."""
+    try:
+        from huggingface_hub import get_token
+    except Exception as error:
+        return None, f"huggingface_hub unavailable ({type(error).__name__})"
+    try:
+        token = get_token()
+    except Exception as error:
+        return None, f"lookup failed ({error})"
+    return (str(token).strip(), "found") if token else (None, "not logged in")
+
+
+def token_sources() -> list[tuple[str, Optional[str], str]]:
+    """Probe every token source and describe the outcome of each one.
+
+    Returns:
+        ``(source name, token or None, human readable status)`` tuples in resolution order.
+    """
+    sources: list[tuple[str, Optional[str], str]] = []
+    for env_var in TOKEN_ENV_VARS:
+        value = os.getenv(env_var)
+        sources.append((f"environment {env_var}", value.strip() if value else None,
+                        "set" if value else "not set"))
+
+    colab_token, colab_status = _probe_colab_secret()
+    sources.append(("Colab secret", colab_token, colab_status))
+
+    kaggle_token, kaggle_status = _probe_kaggle_secret()
+    sources.append(("Kaggle secret", kaggle_token, kaggle_status))
+
+    cached_token, cached_status = _probe_cached_hub_token()
+    sources.append(("cached huggingface_hub login", cached_token, cached_status))
+    return sources
+
+
+def describe_token_sources(verbose: bool = True) -> str:
+    """Return a report of every token source, for logs and error messages."""
+    lines = []
+    for name, token, status in token_sources():
+        if token:
+            lines.append(f"  [{status}] {name}: {mask_token(token)}")
+        else:
+            lines.append(f"  [{status}] {name}: no token")
+    report = "\n".join(lines)
+    if verbose:
+        print("Hugging Face token sources:\n" + report)
+    return report
+
+
+def mask_token(token: str) -> str:
+    """Return a log-safe representation of a token."""
+    token = token.strip()
+    if len(token) <= 8:
+        return "*" * len(token)
+    return f"{token[:4]}...{token[-4:]}"
 
 
 def resolve_hf_token(config: Optional[HubPushConfig] = None) -> Optional[str]:
-    """Return a Hugging Face write token from the config, the environment, or Colab secrets.
+    """Return a Hugging Face write token from the first source that has one.
 
     Resolution order:
 
     1. ``config.token`` (explicit argument)
     2. ``HF_TOKEN``, ``HF_WRITE_TOKEN``, ``HUGGING_FACE_HUB_TOKEN`` from the environment
     3. the ``HF_TOKEN`` / ``HF_WRITE_TOKEN`` secret of a Google Colab notebook
+    4. the same secret names from the Kaggle notebook secrets panel
+    5. a token stored by ``huggingface-cli login`` / ``notebook_login()``
     """
     if config is not None and config.token:
         return config.token.strip()
@@ -153,7 +250,11 @@ def resolve_hf_token(config: Optional[HubPushConfig] = None) -> Optional[str]:
         token = os.getenv(env_var)
         if token:
             return token.strip()
-    return read_colab_secret()
+    for probe in (_probe_colab_secret, _probe_kaggle_secret, _probe_cached_hub_token):
+        token, _status = probe()
+        if token:
+            return token
+    return None
 
 
 def export_hf_token_to_env() -> Optional[str]:
@@ -260,10 +361,13 @@ def push_model_to_hub(
         # huggingface_hub call made later in this process.
         os.environ.setdefault("HF_TOKEN", resolved_token)
     if resolved_token is None and not config.dry_run:
+        report = describe_token_sources(verbose=False)
         message = (
             "No Hugging Face token found. In Colab add an 'HF_TOKEN' secret in the secrets "
-            "panel and enable it for the notebook; elsewhere set one of "
-            f"{', '.join(TOKEN_ENV_VARS)} or pass token=... to push_model_to_hub()."
+            "panel and enable it for the notebook (Colab only exposes enabled secrets); "
+            "elsewhere set one of "
+            f"{', '.join(TOKEN_ENV_VARS)}, run `huggingface-cli login`, or pass "
+            "token=... to push_model_to_hub().\nToken sources checked:\n" + report
         )
         if config.fail_on_missing_token:
             raise RuntimeError(message)

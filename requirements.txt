@@ -1,4 +1,13 @@
-resemble-perth 
-s3tokenizer 
+chatterbox-tts
+torch
+torchaudio
+pydantic
+httpx
+soundfile
+resemble-perth
+s3tokenizer
 conformer
-datasets<2.20.0
+datasets
+numpy
+transformers
+
