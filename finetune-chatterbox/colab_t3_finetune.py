@@ -2,8 +2,8 @@ def train_t3_modal():
     from train_model import train_model
     from schema import CustomTrainingArguments, ModelArguments, DataArguments
 
-    STORAGE_MOUNT = "/content/drive/MyDrive"
-    CACHE_MOUNT = "/content/cache"
+    STORAGE_MOUNT = "chatterbox-out"
+    CACHE_MOUNT = "chatterbox-cache"
 
     FINETUNED_MODEL_DIR = "{}/chatterbox".format(STORAGE_MOUNT)
     OUTPUT_DIR = "{}/output".format(STORAGE_MOUNT)
@@ -15,6 +15,7 @@ def train_t3_modal():
     LOCAL_MODEL_DIR = None
     DATASET_NAME: str = "lyle-mlengineer/kenyan-celebs"
 
+    DEVICE: str = "cuda" if torch.cuda.is_available() else "cpu"
     PER_DEVICE_TRAIN_BATCH_SIZE = 1
     PER_DEVICE_EVAL_BATCH_SIZE = 1
     NUM_TRAIN_EPOCHS = 1
@@ -63,3 +64,6 @@ def train_t3_modal():
     )
 
     print("Train function executed successfully!")
+
+if __name__ == "__main__":
+    train_t3_modal()
