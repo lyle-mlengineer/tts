@@ -1,9 +1,18 @@
 import numpy as np
 import librosa
+import os
 from torch.utils.data import Dataset
 from typing import Any
 import datasets
-from datasets import Audio, DatasetDict, load_dataset
+from datasets import (
+    Audio,
+    Dataset as HFDataset,
+    DatasetDict,
+    Value,
+    concatenate_datasets,
+    load_dataset,
+)
+from datasets.download.download_config import DownloadConfig
 from chatterbox.tts import punc_norm
 import torch.nn.functional as F
 from schema import DataArguments, CustomTrainingArguments
@@ -302,73 +311,95 @@ class SpeechDataCollator:
             "labels_speech": labels_speech,  # (B, max_speech_len - 1) masked with -100
         }
 
-def load_eval_dataset(
-    data_args: DataArguments, 
-    train_args: CustomTrainingArguments, 
-    raw_datasets_loaded: DatasetDict, 
-    train_hf_dataset: Dataset
-) -> Dataset:
-    print("Loading and processing eval dataset...")
-    if train_args.do_eval:
-        print(f"Loading eval split from Hugging Face Hub.")
-        if (
-            data_args.eval_split_name
-            and data_args.eval_split_name in raw_datasets_loaded
-        ):
-            eval_hf_dataset = raw_datasets_loaded[data_args.eval_split_name]
-        elif "validation" in raw_datasets_loaded:
-            print("Using validation split from Hugging Face Hub.")
-            eval_hf_dataset = raw_datasets_loaded["validation"]
-        elif "test" in raw_datasets_loaded:
-            print("Using test split from Hugging Face Hub.")
-            eval_hf_dataset = raw_datasets_loaded["test"]
-        elif (
-            data_args.eval_split_size > 0 and len(train_hf_dataset) > 1
-        ):  # Ensure dataset is splittable
-            print(
-                f"Splitting train dataset for evaluation with ratio {data_args.eval_split_size}"
-            )
-            split_dataset = train_hf_dataset.train_test_split(
-                test_size=data_args.eval_split_size, seed=train_args.seed
-            )
-            train_hf_dataset, eval_hf_dataset = (
-                split_dataset["train"],
-                split_dataset["test"],
-            )
-            print(f"Evaluation set size: {len(eval_hf_dataset)}")
-        else:
-            print(
-                "Evaluation requested but no eval split found/configured or train dataset too small to split. Skipping eval dataset."
-            )
-            eval_hf_dataset = None
-    else:
-        eval_hf_dataset = None
-    return eval_hf_dataset
-    
-def load_speech_dataset(data_args: DataArguments, train_args: CustomTrainingArguments) -> DatasetDict:
-    print("Loading and processing dataset...")
-    raw_datasets = DatasetDict()
-    print(
-        f"Loading dataset '{data_args.dataset_name}' from Hugging Face Hub."
-    )
-    raw_datasets_loaded = load_dataset(
-        data_args.dataset_name,
-        cache_dir=train_args.cache_dir,
-    )
-    raw_datasets_loaded = raw_datasets_loaded.cast_column("audio", Audio(sampling_rate=16000))
-    print(
-        f"Dataset '{data_args.dataset_name}' loaded successfully from Hugging Face Hub."
-    )
-    print(f"The raw dataset is: {raw_datasets_loaded}")
-    train_hf_dataset = raw_datasets_loaded[data_args.train_split_name]
+def _dataset_names(data_args: DataArguments) -> list[str]:
+    name = data_args.dataset_name
+    if isinstance(name, str):
+        return [name]
+    return list(name)
 
-    eval_hf_dataset = load_eval_dataset(data_args, train_args, raw_datasets_loaded, train_hf_dataset)
+
+def _pick_eval_split(raw: DatasetDict, data_args: DataArguments):
+    if data_args.eval_split_name and data_args.eval_split_name in raw:
+        return raw[data_args.eval_split_name]
+    for candidate in ("validation", "test"):
+        if candidate in raw:
+            return raw[candidate]
+    return None
+
+
+def _select_columns(split: HFDataset, data_args: DataArguments) -> HFDataset:
+    keep = [
+        c
+        for c in (data_args.text_column_name, data_args.audio_column_name)
+        if c in split.column_names
+    ]
+    if len(keep) != len(split.column_names):
+        split = split.select_columns(keep)
+    return split
+
+
+def load_speech_dataset(data_args: DataArguments, train_args: CustomTrainingArguments) -> DatasetDict:
+    print("Loading and processing datasets...")
+    names = _dataset_names(data_args)
+    hf_token = os.environ.get("HF_TOKEN")
+    download_config = DownloadConfig(token=hf_token) if hf_token else None
+
+    train_datasets: list[HFDataset] = []
+    eval_datasets: list[HFDataset] = []
+
+    for name in names:
+        print(f"Loading dataset '{name}' from Hugging Face Hub.")
+        raw = load_dataset(
+            name,
+            cache_dir=train_args.cache_dir,
+            download_config=download_config,
+        )
+        raw = raw.cast_column(
+            data_args.audio_column_name, Audio(sampling_rate=16000)
+        )
+        raw = raw.cast_column(data_args.text_column_name, Value("string"))
+        print(f"Dataset '{name}' loaded successfully from Hugging Face Hub.")
+
+        train_datasets.append(
+            _select_columns(raw[data_args.train_split_name], data_args)
+        )
+        eval_split = _pick_eval_split(raw, data_args)
+        if eval_split is not None:
+            eval_datasets.append(_select_columns(eval_split, data_args))
+
+    train_hf_dataset = concatenate_datasets(train_datasets)
+
+    eval_hf_dataset = None
+    if train_args.do_eval and eval_datasets:
+        eval_hf_dataset = concatenate_datasets(eval_datasets)
+    elif (
+        train_args.do_eval
+        and data_args.eval_split_size > 0
+        and len(train_hf_dataset) > 1
+    ):
+        print(
+            f"Splitting train dataset for evaluation with ratio {data_args.eval_split_size}"
+        )
+        split_dataset = train_hf_dataset.train_test_split(
+            test_size=data_args.eval_split_size, seed=train_args.seed
+        )
+        train_hf_dataset, eval_hf_dataset = (
+            split_dataset["train"],
+            split_dataset["test"],
+        )
+        print(f"Evaluation set size: {len(eval_hf_dataset)}")
+    elif train_args.do_eval:
+        print(
+            "Evaluation requested but no eval split found/configured or train dataset too small to split. Skipping eval dataset."
+        )
+
     print(f"The train dataset is: {train_hf_dataset}")
     print(f"The eval dataset is: {eval_hf_dataset}")
 
+    raw_datasets = DatasetDict()
     raw_datasets["train"] = train_hf_dataset
     raw_datasets["validation"] = eval_hf_dataset
-    
+
     return raw_datasets
 
 def create_speech_finetuning_datasets(
@@ -394,15 +425,20 @@ def create_speech_finetuning_datasets(
         device=device
     )
     print("Creating speech finetuning eval dataset...")
-    eval_dataset = SpeechFineTuningDataset(
-        data_args=data_args,
-        speech_tokenizer=speech_tokenizer,
-        text_tokenizer=text_tokenizer,
-        voice_encoder=voice_encoder,
-        s3_sr=s3_sr,
-        t3_config=t3_config,
-        hf_dataset=raw_datasets["validation"],
-        device=device
+    eval_hf = raw_datasets["validation"]
+    eval_dataset = (
+        SpeechFineTuningDataset(
+            data_args=data_args,
+            speech_tokenizer=speech_tokenizer,
+            text_tokenizer=text_tokenizer,
+            voice_encoder=voice_encoder,
+            s3_sr=s3_sr,
+            t3_config=t3_config,
+            hf_dataset=eval_hf,
+            device=device
+        )
+        if eval_hf is not None
+        else None
     )
     print("Speech finetuning datasets created successfully.")
     return train_dataset, eval_dataset

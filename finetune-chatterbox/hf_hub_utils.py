@@ -32,6 +32,10 @@ def build_push_config(
 ) -> "HubPushConfig":
     """Build the Hub publishing configuration for this fine-tuning run."""
 
+    dataset_names = data_arguments.dataset_name
+    if isinstance(dataset_names, str):
+        dataset_names = (dataset_names,)
+
     return HubPushConfig(
         repo_id=HUB_REPO_ID,
         token=os.getenv("HF_TOKEN"),
@@ -40,13 +44,13 @@ def build_push_config(
         model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
         languages=(data_arguments.language,),
         language_name=LANGUAGE_NAME,
-        datasets=(data_arguments.dataset_name,),
+        datasets=tuple(dataset_names),
         license=HUB_LICENSE,
         authors=HUB_AUTHORS,
         contact=HUB_CONTACT,
         training_summary={
             "base_model": MODEL_NAME,
-            "dataset": data_arguments.dataset_name,
+            "dataset": ", ".join(dataset_names),
             "language": f"{LANGUAGE_NAME} ({data_arguments.language})",
             "epochs": training_arguments.num_train_epochs,
             "train_batch_size": training_arguments.per_device_train_batch_size,

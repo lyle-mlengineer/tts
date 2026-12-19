@@ -76,7 +76,12 @@ def train_t3_modal():
 
     MODEL_NAME = "ResembleAI/chatterbox"
     LOCAL_MODEL_DIR = None
-    DATASET_NAME: str = "lyle-mlengineer/kenyan-celebs"
+    DATASET_NAME = [
+        "lyle-mlengineer/kenyan-celebs",
+        "lyle-mlengineer/whisper-finetune-dataset",
+        "lyle-mlengineer/instagram-mixed-voices-dataset",
+        "lyle-mlengineer/churchill-show-recordings-dataset",
+    ]
 
     PER_DEVICE_TRAIN_BATCH_SIZE = 1
     PER_DEVICE_EVAL_BATCH_SIZE = 1

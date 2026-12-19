@@ -121,10 +121,16 @@ class DataArguments:
         default="sw",
         metadata={"help": "State target language code: 'en' , 'tr' ..."},
     )
-    dataset_name: Optional[str] = field(
-        default="lyle-mlengineer/kenyan-celebs",
+    dataset_name: Optional[str | list[str] | tuple[str, ...]] = field(
+        default=(
+            "lyle-mlengineer/kenyan-celebs",
+            "lyle-mlengineer/whisper-finetune-dataset",
+            "lyle-mlengineer/instagram-mixed-voices-dataset",
+            "lyle-mlengineer/churchill-show-recordings-dataset",
+        ),
         metadata={
-            "help": "The name of the dataset to use (via the Hugging Face datasets library)."
+            "help": "The name(s) of the dataset(s) to use (via the Hugging Face datasets library). "
+            "Accepts a single dataset id or a list of ids, which are concatenated."
         },
     )
     train_split_name: str = field(

@@ -18,12 +18,17 @@ def train_t3_modal():
 
     MODEL_NAME = "ResembleAI/chatterbox"
     LOCAL_MODEL_DIR = None
-    DATASET_NAME: str = "lyle-mlengineer/kenyan-celebs"
+    DATASET_NAME = [
+        "lyle-mlengineer/kenyan-celebs",
+        "lyle-mlengineer/whisper-finetune-dataset",
+        "lyle-mlengineer/instagram-mixed-voices-dataset",
+        "lyle-mlengineer/churchill-show-recordings-dataset",
+    ]
 
     DEVICE: str = "cuda" if torch.cuda.is_available() else "cpu"
     PER_DEVICE_TRAIN_BATCH_SIZE = 1
     PER_DEVICE_EVAL_BATCH_SIZE = 1
-    NUM_TRAIN_EPOCHS = 2
+    NUM_TRAIN_EPOCHS = 1
     LEARNING_RATE = 5e-4
 
     LANGUAGE_CODE: str = "sw"
