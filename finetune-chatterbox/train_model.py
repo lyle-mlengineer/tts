@@ -6,6 +6,8 @@ from chatterbox.models.s3tokenizer import S3_SR
 from speech_dataset import create_speech_finetuning_datasets, get_speech_data_collator, SpeechDataCollator
 from train_model_utils import load_model, create_callbacks, create_model_trainer, run_training_loop, run_eval_loop
 from model_wrapper import T3ForFineTuning, get_model
+from hf_hub_utils import push_finetuned_model
+import os
 
 
 def freeze_parameters(module: torch.nn.Module):
@@ -93,7 +95,7 @@ def train_model(
     push_result: Optional[HubPushResult] = None
     if push_to_hub:
         push_result = push_finetuned_model(
-            checkpoint_dir=training_arguments.output_dir,
+            checkpoint_dir=training_arguments.finetuned_model_dir,
             repo_id="lyle-mlengineer/chatterbox-sw",
             hf_token=os.environ["HF_TOKEN"],
             base_model="ResembleAI/chatterbox",
@@ -101,8 +103,8 @@ def train_model(
             language_name="Swahili",
             datasets=("lyle-mlengineer/kenyan-celebs",),
             license="apache-2.0",
-            authors="Lyle M.",
-            contact="lyle.m@outlook.com",
+            authors="Lyle Okoth",
+            contact="lyleokoth.mlengineer@gmail.com",
             model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
             private=True,
         )
