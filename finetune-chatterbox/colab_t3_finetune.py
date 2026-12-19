@@ -2,6 +2,9 @@ def train_t3_modal():
     from train_model import train_model
     from schema import CustomTrainingArguments, ModelArguments, DataArguments
 
+    STORAGE_MOUNT = "/content/drive/MyDrive"
+    CACHE_MOUNT = "/content/cache"
+
     FINETUNED_MODEL_DIR = "{}/chatterbox".format(STORAGE_MOUNT)
     OUTPUT_DIR = "{}/output".format(STORAGE_MOUNT)
     RESUME_FROM_CHECKPOINT = None
