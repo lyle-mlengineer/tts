@@ -13,6 +13,8 @@ from datasets import (
     load_dataset,
 )
 from datasets.download.download_config import DownloadConfig
+from huggingface_hub import snapshot_download
+from pathlib import Path
 from chatterbox.tts import punc_norm
 import torch.nn.functional as F
 from schema import DataArguments, CustomTrainingArguments
@@ -327,14 +329,99 @@ def _pick_eval_split(raw: DatasetDict, data_args: DataArguments):
     return None
 
 
-def _select_columns(split: HFDataset, data_args: DataArguments) -> HFDataset:
-    keep = [
-        c
-        for c in (data_args.text_column_name, data_args.audio_column_name)
-        if c in split.column_names
-    ]
+TEXT_COLUMN_CANDIDATES = ("text", "transcript", "transcription", "sentence", "caption", "content")
+AUDIO_COLUMN_CANDIDATES = ("audio", "wav", "speech", "audio_array")
+
+
+def _resolve_column(split: HFDataset, configured: str, candidates: tuple[str, ...]) -> str:
+    if configured in split.column_names:
+        return configured
+    for candidate in candidates:
+        if candidate in split.column_names:
+            return candidate
+    raise ValueError(
+        f"Could not find a text/audio column in {split.column_names}; "
+        f"configured names: text={configured!r}"
+    )
+
+
+def _download_repo_audio(name: str, cache_dir: str, token: str | None) -> Path:
+    """Download a dataset repo's audio/ folder so path-referenced audio can be decoded."""
+    local_dir = Path(cache_dir) / "repo_audio" / name.replace("/", "__")
+    if not (local_dir / ".done").exists():
+        snapshot_download(
+            repo_id=name,
+            repo_type="dataset",
+            allow_patterns=["audio/*"],
+            local_dir=str(local_dir),
+            token=token,
+        )
+        (local_dir / ".done").touch()
+    return local_dir
+
+
+def _rewrite_audio_paths(
+    split: HFDataset, audio_col: str, repo_audio_dir: Path
+) -> HFDataset:
+    """Point path-only audio references at files downloaded from the dataset repo."""
+    import pyarrow as pa
+
+    table = split.data
+    col_idx = split.column_names.index(audio_col)
+    audio_chunked = table.column(audio_col).combine_chunks()
+
+    def _resolve(p):
+        if p and not Path(p).is_absolute():
+            candidate = repo_audio_dir / p
+            if candidate.exists():
+                return str(candidate)
+        return p
+
+    if pa.types.is_string(audio_chunked.type) or pa.types.is_large_string(
+        audio_chunked.type
+    ):
+        new_paths = [_resolve(p) for p in audio_chunked.to_pylist()]
+        new_column = pa.array(new_paths, type=audio_chunked.type)
+    else:
+        struct_type = audio_chunked.type
+        paths = audio_chunked.field("path").to_pylist()
+        blobs = audio_chunked.field("bytes").to_pylist()
+        new_paths = [_resolve(p) for p in paths]
+        new_column = pa.StructArray.from_arrays(
+            [
+                pa.array(new_paths, type=struct_type.field("path").type),
+                pa.array(blobs, type=struct_type.field("bytes").type),
+            ],
+            names=["path", "bytes"],
+        )
+
+    new_table = table.set_column(col_idx, audio_col, new_column)
+    return HFDataset(
+        new_table, info=datasets.DatasetInfo(features=split.features)
+    )
+
+
+def _prepare_split(
+    split: HFDataset, data_args: DataArguments, repo_audio_dir: Path | None = None
+) -> HFDataset:
+    text_col = _resolve_column(split, data_args.text_column_name, TEXT_COLUMN_CANDIDATES)
+    audio_col = _resolve_column(split, data_args.audio_column_name, AUDIO_COLUMN_CANDIDATES)
+
+    if repo_audio_dir is not None and (repo_audio_dir / "audio").is_dir():
+        split = _rewrite_audio_paths(split, audio_col, repo_audio_dir)
+
+    split = split.cast_column(audio_col, Audio(sampling_rate=16000))
+
+    keep = [c for c in (text_col, audio_col) if c in split.column_names]
     if len(keep) != len(split.column_names):
         split = split.select_columns(keep)
+
+    if text_col != data_args.text_column_name:
+        split = split.rename_column(text_col, data_args.text_column_name)
+    if audio_col != data_args.audio_column_name:
+        split = split.rename_column(audio_col, data_args.audio_column_name)
+
+    split = split.cast_column(data_args.text_column_name, Value("string"))
     return split
 
 
@@ -354,18 +441,18 @@ def load_speech_dataset(data_args: DataArguments, train_args: CustomTrainingArgu
             cache_dir=train_args.cache_dir,
             download_config=download_config,
         )
-        raw = raw.cast_column(
-            data_args.audio_column_name, Audio(sampling_rate=16000)
-        )
-        raw = raw.cast_column(data_args.text_column_name, Value("string"))
         print(f"Dataset '{name}' loaded successfully from Hugging Face Hub.")
 
+        repo_audio_dir = _download_repo_audio(name, train_args.cache_dir, hf_token)
+
         train_datasets.append(
-            _select_columns(raw[data_args.train_split_name], data_args)
+            _prepare_split(raw[data_args.train_split_name], data_args, repo_audio_dir)
         )
         eval_split = _pick_eval_split(raw, data_args)
         if eval_split is not None:
-            eval_datasets.append(_select_columns(eval_split, data_args))
+            eval_datasets.append(
+                _prepare_split(eval_split, data_args, repo_audio_dir)
+            )
 
     train_hf_dataset = concatenate_datasets(train_datasets)
 
