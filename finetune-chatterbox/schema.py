@@ -1,6 +1,7 @@
-from typing import Optional
 from dataclasses import dataclass, field
 from transformers import TrainingArguments
+from typing import Any, Mapping, Optional
+from pathlib import Path
 
 
 @dataclass
@@ -175,12 +176,12 @@ class HubPushConfig:
     private: bool = False
     commit_message: Optional[str] = None
     path_in_repo: str = "."
-    base_model: str = DEFAULT_BASE_MODEL
-    model_name: str = DEFAULT_MODEL_NAME
+    base_model: str = "ResembleAI/chatterbox"
+    model_name: str = "Sauti"
     language_name: Optional[str] = None
     languages: tuple[str, ...] = ("sw",)
     datasets: tuple[str, ...] = ()
-    license: str = DEFAULT_LICENSE
+    license: str = "apache-2.0"
     authors: Optional[str] = None
     contact: Optional[str] = None
     generation_example: Optional[str] = None

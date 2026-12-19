@@ -50,6 +50,7 @@ base_image = (
     .add_local_python_source("speech_dataset")
     .add_local_python_source("train_model_utils")
     .add_local_python_source("train_model")
+    .add_local_python_source("model_card")
 )
 
 @app.function(
@@ -65,7 +66,8 @@ base_image = (
 )
 def train_t3_modal():
     from train_model import train_model
-    from schema import CustomTrainingArguments, ModelArguments, DataArguments
+    from schema import CustomTrainingArguments, ModelArguments, DataArguments, HubPushResult
+    from hf_hub_utils import push_finetuned_model
 
     FINETUNED_MODEL_DIR = "{}/chatterbox".format(STORAGE_MOUNT)
     OUTPUT_DIR = "{}/output".format(STORAGE_MOUNT)
@@ -87,6 +89,7 @@ def train_t3_modal():
     MAX_TEXT_LEN: int = 256
     MAX_SPEECH_LEN: int = 800
     AUDIO_PROMPT_DURATION: float = 5.0
+    PUSH_TO_HUB: bool = True
 
     training_arguments = CustomTrainingArguments(
         output_dir=OUTPUT_DIR,
@@ -115,12 +118,30 @@ def train_t3_modal():
         audio_prompt_duration=AUDIO_PROMPT_DURATION,
     )
 
-    push_result = train_model(
-        training_arguments=training_arguments,
-        model_arguments=model_arguments,
-        data_arguments=data_arguments,
-        device="cpu",
-        push_config=None,
+    # push_result = train_model(
+    #     training_arguments=training_arguments,
+    #     model_arguments=model_arguments,
+    #     data_arguments=data_arguments,
+    #     device="cpu",
+    #     push_config=None,
+    # )
+
+    from hf_hub_utils import push_finetuned_model
+    import os
+
+    result = push_finetuned_model(
+        checkpoint_dir=training_arguments.finetuned_model_dir,
+        repo_id="lyle-mlengineer/chatterbox-sw",
+        hf_token=os.environ["HF_TOKEN"],
+        base_model="ResembleAI/chatterbox",
+        languages=("sw",),
+        language_name="Swahili",
+        datasets=("lyle-mlengineer/kenyan-celebs",),
+        license="apache-2.0",
+        authors="Lyle M.",
+        contact="lyle.m@outlook.com",
+        model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
+        private=True,
     )
 
     print("Train function executed successfully!")

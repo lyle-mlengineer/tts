@@ -18,10 +18,11 @@ DEFAULT_LICENSE = "apache-2.0"
 #: Files that make up an inference-ready Chatterbox checkpoint, in upload order.
 CHECKPOINT_FILES: tuple[str, ...] = (
     "t3_mtl23ls_v2.safetensors",
-    "ve.safetensors",
-    "s3gen.safetensors",
-    "mtl_tokenizer.json",
+    "ve.pt",
+    "s3gen.pt",
+    "grapheme_mtl_merged_expanded_v1.json",
     "conds.pt",
+    "Cangjie5_TC.json",
 )
 
 
@@ -234,7 +235,7 @@ def render_model_card(
     lines.append("")
     lines.append(
         "- Audio resampled to the Chatterbox sample rate; speech tokens extracted with the frozen "
-        "S3 tokenizer, text tokenised with the multilingual tokenizer (`mtl_tokenizer.json`)."
+        "S3 tokenizer, text tokenised with the multilingual tokenizer (`grapheme_mtl_merged_expanded_v1.json`)."
     )
     lines.append(
         "- Transcripts and speech tokens truncated to a fixed maximum length so that batches stay "

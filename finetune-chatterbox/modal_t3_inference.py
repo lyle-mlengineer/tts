@@ -50,6 +50,7 @@ base_image = (
     .add_local_python_source("speech_dataset")
     .add_local_python_source("train_model_utils")
     .add_local_python_source("train_model")
+    .add_local_dir(local_path="prompt_wavs", remote_path="/prompt_wavs")
 )
 
 @app.function(
@@ -63,7 +64,7 @@ base_image = (
     min_containers=TTS_MIN_CONTAINERS,
     max_containers=TTS_MAX_CONTAINERS or None,
 )
-def inference_t3_modal():
+def inference_t3_modal(text: str, speaker: str = "abel"):
     from pathlib import Path
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
@@ -72,14 +73,18 @@ def inference_t3_modal():
     model = ChatterboxMultilingualTTS.from_local(str(FINETUNED_MODEL_DIR), device="cpu")
     print("Model loaded successfully")
 
+    speaker_wav = Path(f"/prompt_wavs/{speaker}.wav")
+    if not speaker_wav.exists():
+        speaker_wav = None
+
     wav = model.generate(
-        text="Habari yako, unakaribia kujifunza lugha ya Kiswahili kwa kutumia Chatterbox!",
+        text=text,
         language_id="sw",
-        audio_prompt_path=None,
+        audio_prompt_path=str(speaker_wav) if speaker_wav else None,
         exaggeration=0.5,
         cfg_weight=0.5,
         temperature=0.8,
-        repetition_penalty=1.1,
+        repetition_penalty=2.0,
         min_p=0.05,
         top_p=0.95,
     )
@@ -92,11 +97,19 @@ def main():
     import soundfile as sf
     from pathlib import Path
 
-    result = inference_t3_modal.remote()
+    text = "Habari yako, unakaribia kujifunza lugha ya Kiswahili kwa kutumia Chatterbox!"
+    speaker = "abel"
+
+    result = inference_t3_modal.remote(text, speaker)
     print(f"Result: {result}")
 
-    file_path: Path = Path("temp") / "output.wav"
-    sf.write(file_path, result, 24000)
+    import torch
+    audio = result.detach().cpu().numpy() if torch.is_tensor(result) else result
+    audio = audio.squeeze()
+
+    file_path: Path = Path("temp") / f"{speaker}.wav"
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(file_path, audio, 24000)
     print(f"Saved audio to: {file_path}")
 
     
