@@ -11,6 +11,7 @@ from src.train_model_helpers import create_callbacks, create_model_trainer, run_
 from src.push_to_hub import HubPushConfig, HubPushResult, push_model_to_hub
 from transformers import Trainer
 from typing import Optional
+from hf_hub_utils import push_finetuned_model
 
 def freeze_parameters(module: torch.nn.Module):
     for param in module.parameters():
@@ -56,7 +57,7 @@ def train_model(
     model_arguments: ModelArguments,
     data_arguments: DataArguments,
     device: str = "cpu",
-    push_config: Optional[HubPushConfig] = None,
+    push_to_hub: bool = True
 ) -> Optional[HubPushResult]:
     """Fine-tune Chatterbox TTS and, when ``push_config`` is set, publish the result to the Hub.
 
@@ -99,22 +100,21 @@ def train_model(
     eval_metrics = run_eval_loop(trainer, training_arguments)
 
     push_result: Optional[HubPushResult] = None
-    if push_config is not None:
-        card_metrics = _card_metrics(eval_metrics)
-        if card_metrics:
-            # Keep the reported loss in the model card without overwriting explicit metrics.
-            push_config.metrics = {**card_metrics, **dict(push_config.metrics)}
-        try:
-            push_result = push_model_to_hub(training_arguments.output_dir, push_config)
-            if push_result.dry_run:
-                print(f"Push to the Hub was a dry run; repo would be {push_result.repo_url}")
-            else:
-                print(f"Fine-tuned model published to {push_result.repo_url}")
-        except Exception as error:
-            # A failed upload must not discard a training run that already succeeded.
-            print(f"Pushing the fine-tuned model to the Hub failed: {error}")
-    else:
-        print("Skipping push to the Hugging Face Hub (no push configuration).")
+    if push_to_hub:
+        push_result = push_finetuned_model(
+            checkpoint_dir=training_arguments.output_dir,
+            repo_id="lyle-mlengineer/chatterbox-sw",
+            hf_token=os.environ["HF_TOKEN"],
+            base_model="ResembleAI/chatterbox",
+            languages=("sw",),
+            language_name="Swahili",
+            datasets=("lyle-mlengineer/kenyan-celebs",),
+            license="apache-2.0",
+            authors="Lyle M.",
+            contact="lyle.m@outlook.com",
+            model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
+            private=True,
+        )
 
     print("Finetuning script finished.")
     return push_result

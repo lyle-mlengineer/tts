@@ -66,8 +66,7 @@ base_image = (
 )
 def train_t3_modal():
     from train_model import train_model
-    from schema import CustomTrainingArguments, ModelArguments, DataArguments, HubPushResult
-    from hf_hub_utils import push_finetuned_model
+    from schema import CustomTrainingArguments, ModelArguments, DataArguments
 
     FINETUNED_MODEL_DIR = "{}/chatterbox".format(STORAGE_MOUNT)
     OUTPUT_DIR = "{}/output".format(STORAGE_MOUNT)
@@ -101,7 +100,7 @@ def train_t3_modal():
         pre_trained_model_download_dir=PRE_TRAINED_MODEL_DOWNLOAD_DIR,
         cache_dir=CACHE_DIR,
         learning_rate=LEARNING_RATE,
-        push_to_hub=False,
+        push_to_hub=PUSH_TO_HUB,
     )
 
     model_arguments = ModelArguments(
@@ -118,30 +117,12 @@ def train_t3_modal():
         audio_prompt_duration=AUDIO_PROMPT_DURATION,
     )
 
-    # push_result = train_model(
-    #     training_arguments=training_arguments,
-    #     model_arguments=model_arguments,
-    #     data_arguments=data_arguments,
-    #     device="cpu",
-    #     push_config=None,
-    # )
-
-    from hf_hub_utils import push_finetuned_model
-    import os
-
-    result = push_finetuned_model(
-        checkpoint_dir=training_arguments.finetuned_model_dir,
-        repo_id="lyle-mlengineer/chatterbox-sw",
-        hf_token=os.environ["HF_TOKEN"],
-        base_model="ResembleAI/chatterbox",
-        languages=("sw",),
-        language_name="Swahili",
-        datasets=("lyle-mlengineer/kenyan-celebs",),
-        license="apache-2.0",
-        authors="Lyle M.",
-        contact="lyle.m@outlook.com",
-        model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
-        private=True,
+    push_result = train_model(
+        training_arguments=training_arguments,
+        model_arguments=model_arguments,
+        data_arguments=data_arguments,
+        device="cpu",
+        push_to_hub=True,
     )
 
     print("Train function executed successfully!")

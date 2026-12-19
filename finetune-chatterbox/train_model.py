@@ -34,7 +34,7 @@ def train_model(
     model_arguments: ModelArguments,
     data_arguments: DataArguments,
     device: str = "cpu",
-    push_config: Optional[HubPushConfig] = None,
+    push_to_hub: bool = True
 ) -> Optional[HubPushResult]:
     """Fine-tune Chatterbox TTS and, when ``push_config`` is set, publish the result to the Hub.
 
@@ -90,4 +90,22 @@ def train_model(
     run_training_loop(trainer, training_arguments, chatterbox_model)
     eval_metrics = run_eval_loop(trainer, training_arguments)
 
+    push_result: Optional[HubPushResult] = None
+    if push_to_hub:
+        push_result = push_finetuned_model(
+            checkpoint_dir=training_arguments.output_dir,
+            repo_id="lyle-mlengineer/chatterbox-sw",
+            hf_token=os.environ["HF_TOKEN"],
+            base_model="ResembleAI/chatterbox",
+            languages=("sw",),
+            language_name="Swahili",
+            datasets=("lyle-mlengineer/kenyan-celebs",),
+            license="apache-2.0",
+            authors="Lyle M.",
+            contact="lyle.m@outlook.com",
+            model_name="Chatterbox Multilingual TTS - Swahili fine-tune",
+            private=True,
+        )
+
     print("Finetuning script finished.")
+    return push_result
