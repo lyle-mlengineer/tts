@@ -1,6 +1,8 @@
 def train_t3_modal():
     from train_model import train_model
     from schema import CustomTrainingArguments, ModelArguments, DataArguments
+    import torch 
+    from pathlib import Path
 
     STORAGE_MOUNT = "chatterbox-out"
     CACHE_MOUNT = "chatterbox-cache"
@@ -8,6 +10,9 @@ def train_t3_modal():
     FINETUNED_MODEL_DIR = "{}/chatterbox".format(STORAGE_MOUNT)
     OUTPUT_DIR = "{}/output".format(STORAGE_MOUNT)
     RESUME_FROM_CHECKPOINT = None
+    checkpoints = [p for p in Path(OUTPUT_DIR).glob("checkpoint-*") if p.is_dir()]
+    # if checkpoints:
+    #     RESUME_FROM_CHECKPOINT = "{}/output".format(STORAGE_MOUNT)
     PRE_TRAINED_MODEL_DOWNLOAD_DIR = "{}/pre_trained_model_download".format(STORAGE_MOUNT)
     CACHE_DIR = "{}/cache".format(CACHE_MOUNT)
 
@@ -18,7 +23,7 @@ def train_t3_modal():
     DEVICE: str = "cuda" if torch.cuda.is_available() else "cpu"
     PER_DEVICE_TRAIN_BATCH_SIZE = 1
     PER_DEVICE_EVAL_BATCH_SIZE = 1
-    NUM_TRAIN_EPOCHS = 1
+    NUM_TRAIN_EPOCHS = 2
     LEARNING_RATE = 5e-4
 
     LANGUAGE_CODE: str = "sw"
@@ -26,7 +31,7 @@ def train_t3_modal():
     MAX_TEXT_LEN: int = 256
     MAX_SPEECH_LEN: int = 800
     AUDIO_PROMPT_DURATION: float = 5.0
-    PUSH_TO_HUB: bool = True
+    PUSH_TO_HUB: bool = False
 
     training_arguments = CustomTrainingArguments(
         output_dir=OUTPUT_DIR,
@@ -60,10 +65,9 @@ def train_t3_modal():
         model_arguments=model_arguments,
         data_arguments=data_arguments,
         device="cpu",
-        push_to_hub=True,
+        push_to_hub=False,
     )
 
     print("Train function executed successfully!")
 
-if __name__ == "__main__":
-    train_t3_modal()
+train_t3_modal()

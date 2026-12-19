@@ -1,14 +1,17 @@
-def inference_t3_modal(text: str, speaker_wav: str = "abel"):
+def inference_t3_modal(text: str, speaker_wav: str = "kibe"):
     from pathlib import Path
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
     import torchaudio as ta
+    import torch
 
     STORAGE_MOUNT = "chatterbox-out"
     CACHE_MOUNT = "chatterbox-cache"
 
+    DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
     FINETUNED_MODEL_DIR = Path(f"{STORAGE_MOUNT}/chatterbox")
     print(f"Loading model from: {FINETUNED_MODEL_DIR}")
-    model = ChatterboxMultilingualTTS.from_local(str(FINETUNED_MODEL_DIR), device="cpu")
+    model = ChatterboxMultilingualTTS.from_local(str(FINETUNED_MODEL_DIR), device=DEVICE)
     print("Model loaded successfully")
 
     reference = f"/content/tts/finetune-chatterbox/prompt_wavs/{speaker_wav}.wav"
@@ -35,6 +38,7 @@ def inference_t3_modal(text: str, speaker_wav: str = "abel"):
     return output_path
 
 if __name__ == "__main__":
-    res = inference_t3_modal("Habari yako, ninakaribia kujua nini unataka kusema.", "abel")
+    text: str = """yeye na bossy wanapumuaga hewa ziko flavoured. AAh wakwende uko. Hao hawakutambui we.Skill yako bana ni unmatched."""
+    res = inference_t3_modal(text, "abel")
     print(res)
         
